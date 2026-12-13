@@ -1,13 +1,513 @@
-{
-      date: "年-月-日",
-      time: "時間",
-      text: "藝人訊息",
-      image: "photos/照片檔名",
-      replyTo: {
-        fan: "ALLYZ",
-        message: "粉絲訊息"
-      }
-},
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ALD1 Chat</title>
+  <!-- 網頁圖示 (Favicon) 綁定個人 GitHub 頭像 -->
+  <link rel="icon" type="image/png" href="https://github.com/ald1a1mem.png" />
+  <!-- 引入 Tailwind CSS 以確保響應式與現代化排版 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入 Google Fonts Noto Sans TC 與 Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    /* 全局字體與捲軸美化 */
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f3f4f6;
+      color: #1f2937;
+      margin: 0;
+      padding: 0;
+    }
 
-無內容
-text: null,
+    /* 隱藏成員切換列的橫向捲軸但保留滑動功能 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 聊天訊息氣泡進場微動畫 */
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .msg-animate {
+      animation: fadeInUp 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="flex justify-center min-h-screen bg-gray-100">
+
+  <!-- 主容器：限制最大寬度模擬 Plus Chat 聊天室視覺比例，手機版自動滿版 -->
+  <div class="w-full max-w-[560px] bg-white h-screen flex flex-col shadow-sm border-x border-gray-200/80 relative">
+
+    <!-- 1. 頂部標題列 (Header)：極簡化，僅保留網頁圖示與大標，右側完全留白 -->
+    <header class="px-5 py-3.5 bg-white/95 backdrop-blur-sm border-b border-gray-100 flex items-center sticky top-0 z-20">
+      <div class="flex items-center gap-3">
+        <!-- 綁定個人 GitHub 頭像，若載入失敗顯示備用圖示 -->
+        <img 
+          src="https://github.com/ald1a1mem.png" 
+          onerror="this.onerror=null; this.src='https://placehold.co/80x80/111827/ffffff?text=ALD1';"
+          alt="ALD1 Chat Icon" 
+          class="w-9 h-9 rounded-full object-cover border border-gray-200 shadow-2xs"
+        />
+        <h1 class="text-lg font-bold tracking-tight text-gray-900 leading-tight">ALD1 Chat</h1>
+      </div>
+    </header>
+
+    <!-- 2. 成員切換列 (Member Switcher Bar) -->
+    <nav aria-label="成員切換" class="bg-gray-50/80 border-b border-gray-200/70 px-4 py-2.5 sticky top-[65px] z-10">
+      <div id="memberTabs" class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <!-- 成員按鈕（含小頭像）將由 JavaScript 動態渲染 -->
+      </div>
+    </nav>
+
+    <!-- 3. 唯讀聊天內容檢視區 (Read-only Chat Archive View) -->
+    <main id="chatContainer" class="flex-1 overflow-y-auto px-4 py-5 space-y-4 bg-[#f8f9fa]">
+      <!-- 聊天訊息與日期分隔線將由 JavaScript 動態渲染 -->
+    </main>
+
+    <!-- 底部極簡唯讀狀態列 -->
+    <footer class="py-2.5 px-4 bg-white border-t border-gray-100 text-center">
+      <p class="text-[11px] text-gray-400 tracking-wide">
+        @ald1.a1mem · 時間皆使用韓國時間(KST)
+      </p>
+    </footer>
+
+  </div>
+
+  <!-- 照片放大預覽燈箱 (Lightbox Modal) -->
+  <div id="photoModal" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-xs flex items-center justify-center p-4" onclick="closePhotoModal()">
+    <div class="relative max-w-full max-h-full flex flex-col items-center" onclick="event.stopPropagation()">
+      <button 
+        onclick="closePhotoModal()" 
+        class="self-end mb-2 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-full p-2 transition"
+        aria-label="關閉預覽"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+      <img id="modalImage" src="" alt="放大預覽照片" class="max-w-[92vw] max-h-[80vh] rounded-xl object-contain shadow-2xl" />
+      <p id="modalCaption" class="text-white/80 text-xs mt-3 text-center"></p>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       下方為資料儲存與渲染邏輯區
+       【GitHub 後台更新指南】
+       1. 更換成員頭像：修改下方 MEMBERS 陣列中每位成員的 avatar 網址
+          （可填入圖片網址，或上傳圖片到 GitHub 後填寫相對路徑如 "./avatars/junseo.jpg"）
+       2. 新增泡泡內容：在 CHAT_DATA 對應的成員代號中新增 { date, time, replyTo, text, image }
+       ===================================================================== -->
+  <script>
+    /**
+     * 1. 成員列表設定
+     * order: 俊抒、ARNO、LEO、虔佑（暫停活動未開啟）、相沅、鑫隆、安信、相炫
+     * avatar: 成員的 Plus Chat 專屬頭像網址（支援直接貼上圖片連結，或上傳至 GitHub 資料夾後填寫相對路徑如 './avatars/junseo.jpg'）
+     * inactive: true 代表暫停活動，按鈕與頭像會整體呈現較淡的半透明視覺效果
+     */
+    const MEMBERS = [
+      {
+        id: 'junseo',
+        name: '俊抒',
+        avatar: 'junseo.jpg',
+        inactive: false
+      },
+      {
+        id: 'arno',
+        name: 'ARNO',
+        avatar: 'arno.jpg',
+        inactive: false
+      },
+      {
+        id: 'leo',
+        name: 'LEO',
+        avatar: 'leo.jpg',
+        inactive: false
+      },
+      {
+        id: 'geonwoo',
+        name: '虔佑',
+        avatar: 'geonwoo.jpg',
+        inactive: true,
+        statusNote: '暫停活動中，Plus Chat 尚未開啟'
+      },
+      {
+        id: 'sangwon',
+        name: '相沅',
+        avatar: 'sangwon.jpg',
+        inactive: false
+      },
+      {
+        id: 'xinlong',
+        name: '鑫隆',
+        avatar: 'xinlong.jpg',
+        inactive: false
+      },
+      {
+        id: 'anxin',
+        name: '安信',
+        avatar: 'anxin.jpg',
+        inactive: false
+      },
+      {
+        id: 'sanghyeon',
+        name: '相炫',
+        avatar: 'sanghyeon.jpg',
+        inactive: false
+      }
+    ];
+
+    /**
+     * 2. 聊天紀錄資料庫 (CHAT_DATA)
+     * 支援欄位：
+     * - date: 日期分隔線（同日期的連續訊息系統會自動合併顯示一次日期）
+     * - time: 發送時間（例如 "21:30"）
+     * - replyTo: 若有回覆粉絲，填入粉絲原本的訊息文字；若無則省略
+     * - text: 成員發送的文字內容（支援換行 \n）
+     * - image: 成員發送的照片網址（支援 GitHub 圖片路徑或網址）
+     */
+    const CHAT_DATA = {
+      junseo: [
+        {
+      date: null,
+      time: null,
+      text: null,
+      image: null,
+      replyTo: {
+        fan: null,
+        message: null
+      }
+       },
+      
+      ],
+      arno: [
+        {
+      date: null,
+      time: null,
+      text: null,
+      image: null,
+      replyTo: {
+        fan: null,
+        message: null
+      }
+       },
+       
+      ],
+      leo: [
+        {
+      date: null,
+      time: null,
+      text: null,
+      image: null,
+      replyTo: {
+        fan: null,
+        message: null
+      }
+       },
+       
+      ],
+      geonwoo: [
+        // 虔佑目前暫停活動未開啟，保留空陣列
+      ],
+      sangwon: [
+        {
+      date: null,
+      time: null,
+      text: null,
+      image: null,
+      replyTo: {
+        fan: null,
+        message: null
+      }
+       },
+       
+      ],
+      xinlong: [
+        {
+      date: null,
+      time: null,
+      text: null,
+      image: null,
+      replyTo: {
+        fan: null,
+        message: null
+      }
+       },
+       
+      ],
+      anxin: [
+       {
+      date: null,
+      time: null,
+      text: null,
+      image: null,
+      replyTo: {
+        fan: null,
+        message: null
+      }
+       },
+       
+      ],
+      sanghyeon: [
+        {
+      date: null,
+      time: null,
+      text: null,
+      image: null,
+      replyTo: {
+        fan: null,
+        message: null
+      }
+       },
+       
+      ]
+    };
+
+    // =====================================================================
+    // 3. 應用程式狀態與渲染邏輯（無需更動）
+    // =====================================================================
+    let currentMemberId = 'junseo';
+
+    function initApp() {
+      renderMemberTabs();
+      renderChatMessages(currentMemberId);
+    }
+
+    // 渲染頂部成員切換按鈕（左側含成員圓形小頭像）
+    function renderMemberTabs() {
+      const tabsContainer = document.getElementById('memberTabs');
+      tabsContainer.innerHTML = '';
+
+      MEMBERS.forEach(member => {
+        const btn = document.createElement('button');
+        const isActive = member.id === currentMemberId;
+        btn.type = 'button';
+
+        // 基礎樣式：Flex 橫向排列圓形小頭像與成員名稱
+        let classes = 'flex-none inline-flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer border ';
+
+        if (member.inactive) {
+          // 暫停活動成員（虔佑）：頭像與按鈕整體皆呈現較淡的半透明視覺效果
+          if (isActive) {
+            classes += 'bg-gray-400/70 text-white border-gray-400/70 opacity-70 shadow-2xs';
+          } else {
+            classes += 'bg-gray-100/70 text-gray-400 border-gray-200/60 opacity-40 hover:opacity-60';
+          }
+        } else {
+          // 正常活動成員
+          if (isActive) {
+            classes += 'bg-gray-900 text-white border-gray-900 shadow-2xs font-semibold';
+          } else {
+            classes += 'bg-white text-gray-700 border-gray-200 hover:bg-gray-100 hover:border-gray-300';
+          }
+        }
+
+        btn.className = classes;
+
+        // 成員圓形小頭像
+        const avatarImg = document.createElement('img');
+        avatarImg.src = member.avatar;
+        avatarImg.alt = `${member.name} 頭像`;
+        avatarImg.className = 'w-5 h-5 rounded-full object-cover shrink-0 bg-gray-200 border border-black/5';
+        avatarImg.onerror = function() {
+          this.onerror = null;
+          this.src = `https://placehold.co/60x60/d1d5db/4b5563?text=${encodeURIComponent(member.name.slice(0, 1))}`;
+        };
+
+        // 成員名稱文字
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = member.name;
+
+        btn.appendChild(avatarImg);
+        btn.appendChild(nameSpan);
+
+        btn.onclick = () => {
+          currentMemberId = member.id;
+          renderMemberTabs();
+          renderChatMessages(member.id);
+        };
+
+        tabsContainer.appendChild(btn);
+      });
+    }
+
+    // 渲染指定成員的聊天紀錄（左側顯示成員圓形大頭像）
+    function renderChatMessages(memberId) {
+      const container = document.getElementById('chatContainer');
+      const member = MEMBERS.find(m => m.id === memberId);
+      const messages = CHAT_DATA[memberId] || [];
+
+      container.innerHTML = '';
+
+      // 若為暫停活動成員且尚無紀錄，顯示專屬提示卡片
+      if (member.inactive && messages.length === 0) {
+        container.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center px-6 py-12 msg-animate">
+            <img 
+              src="${member.avatar}" 
+              alt="${member.name} 頭像"
+              onerror="this.onerror=null; this.src='https://placehold.co/120x120/d1d5db/6b7280?text=${encodeURIComponent(member.name)}';"
+              class="w-16 h-16 rounded-full object-cover opacity-50 grayscale mb-3 border border-gray-200"
+            />
+            <p class="text-sm font-semibold text-gray-500">${member.name}</p>
+            <p class="text-xs text-gray-400 mt-1.5 leading-relaxed">
+              ${member.statusNote || '因暫停活動，此成員的 Chat 尚未開啟。'}
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      // 若正常成員目前尚無紀錄
+      if (messages.length === 0) {
+        container.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center px-6 py-12 text-gray-400 msg-animate">
+            <p class="text-xs">目前尚無 ${member.name} 的儲存訊息</p>
+          </div>
+        `;
+        return;
+      }
+
+      let lastDate = null;
+
+      messages.forEach(msg => {
+        // 1. 日期分隔線（當日期與上一則不同時顯示）
+        if (msg.date && msg.date !== lastDate) {
+          const dateDiv = document.createElement('div');
+          dateDiv.className = 'flex justify-center my-3 msg-animate';
+          dateDiv.innerHTML = `
+            <span class="bg-gray-200/80 text-gray-600 text-[11px] font-medium px-3 py-1 rounded-full">
+              ${escapeHtml(msg.date)}
+            </span>
+          `;
+          container.appendChild(dateDiv);
+          lastDate = msg.date;
+        }
+
+        // 2. 訊息整列容器：左側頭像 + 右側（名字 + 氣泡 + 時間）
+        const row = document.createElement('div');
+        row.className = 'flex items-start gap-2.5 max-w-[90%] msg-animate';
+
+        // 左側成員圓形大頭像
+        const msgAvatar = document.createElement('img');
+        msgAvatar.src = member.avatar;
+        msgAvatar.alt = `${member.name} 頭像`;
+        msgAvatar.className = 'w-9 h-9 rounded-full object-cover shrink-0 mt-0.5 border border-gray-200/80 shadow-2xs bg-gray-200';
+        msgAvatar.onerror = function() {
+          this.onerror = null;
+          this.src = `https://placehold.co/96x96/d1d5db/4b5563?text=${encodeURIComponent(member.name.slice(0, 1))}`;
+        };
+        row.appendChild(msgAvatar);
+
+        // 右側內容區（成員名稱 + 氣泡列）
+        const contentCol = document.createElement('div');
+        contentCol.className = 'flex flex-col items-start min-w-0 flex-1';
+
+        // 成員名稱標籤
+        const nameLabel = document.createElement('span');
+        nameLabel.className = 'text-[11px] font-semibold text-gray-500 mb-1 ml-0.5';
+        nameLabel.textContent = member.name;
+        contentCol.appendChild(nameLabel);
+
+        // 氣泡與時間的水平容器
+        const bubbleWrapper = document.createElement('div');
+        bubbleWrapper.className = 'flex items-end gap-2 max-w-full';
+
+        // 氣泡本體
+        const bubble = document.createElement('div');
+        bubble.className = 'bg-white border border-gray-200/80 rounded-2xl rounded-tl-xs px-3.5 py-2.5 shadow-2xs text-gray-800 text-[14px] leading-relaxed break-words';
+
+        // (A) 若有回覆粉絲內容，渲染引用區塊
+        if (msg.replyTo) {
+          const quoteBox = document.createElement('div');
+          quoteBox.className = 'bg-gray-100/90 border-l-[3px] border-gray-400 rounded-md px-2.5 py-1.5 mb-2 text-xs text-gray-600';
+          quoteBox.innerHTML = `
+            <span class="block text-[10px] font-bold text-gray-400 mb-0.5">回覆粉絲</span>
+            <span class="block whitespace-pre-wrap">${escapeHtml(msg.replyTo)}</span>
+          `;
+          bubble.appendChild(quoteBox);
+        }
+
+        // (B) 若有發送照片，渲染可點擊放大的圖片
+        if (msg.image) {
+          const img = document.createElement('img');
+          img.src = msg.image;
+          img.alt = `${member.name} 發送的照片`;
+          img.className = `rounded-xl max-h-72 w-auto object-cover cursor-pointer hover:opacity-95 transition ${msg.text ? 'mb-2' : ''}`;
+          img.onerror = function() {
+            this.onerror = null;
+            this.src = 'https://placehold.co/400x300/e5e7eb/6b7280?text=Image+Not+Found';
+          };
+          img.onclick = () => openPhotoModal(msg.image, `${member.name} · ${msg.date || ''} ${msg.time || ''}`);
+          bubble.appendChild(img);
+        }
+
+        // (C) 若有文字內容，保留換行渲染
+        if (msg.text) {
+          const textP = document.createElement('p');
+          textP.className = 'whitespace-pre-wrap';
+          textP.textContent = msg.text;
+          bubble.appendChild(textP);
+        }
+
+        bubbleWrapper.appendChild(bubble);
+
+        // 發送時間
+        if (msg.time) {
+          const timeSpan = document.createElement('span');
+          timeSpan.className = 'text-[10px] text-gray-400 shrink-0 mb-0.5';
+          timeSpan.textContent = msg.time;
+          bubbleWrapper.appendChild(timeSpan);
+        }
+
+        contentCol.appendChild(bubbleWrapper);
+        row.appendChild(contentCol);
+        container.appendChild(row);
+      });
+
+      // 切換成員時預設捲動到最新（最底部）訊息
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // 開啟照片燈箱
+    function openPhotoModal(src, caption) {
+      const modal = document.getElementById('photoModal');
+      const modalImg = document.getElementById('modalImage');
+      const modalCaption = document.getElementById('modalCaption');
+      modalImg.src = src;
+      modalCaption.textContent = caption;
+      modal.classList.remove('hidden');
+    }
+
+    // 關閉照片燈箱
+    function closePhotoModal() {
+      const modal = document.getElementById('photoModal');
+      modal.classList.add('hidden');
+    }
+
+    // 防止 XSS 的 HTML 跳脫函式
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // 啟動網頁
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
